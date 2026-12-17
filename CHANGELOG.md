@@ -6,6 +6,21 @@ Notable changes to yaz. Format loosely follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **yaz no longer quits on a key press.** After an audio device came or went
+  (a Bluetooth speaker, a display, an iPhone microphone), the next press
+  could end the app: the audio engine raised an exception the app could not
+  catch. The engine is rebuilt when the hardware changes, the microphone
+  start is tried a second time on a new engine, and a failure is shown as
+  "microphone unavailable" instead of ending the app.
+- **A press while the model is loading records.** After a launch or a restart
+  the model takes seconds to load (88 s was seen after a restart under load),
+  and every press in that time was dropped with nothing on screen. The
+  recording starts at once now, the pill says the model is loading, and the
+  text is pasted when the model is ready. If the load fails, the recording is
+  kept for Retry Last Recording.
+
 ## [0.3.0] — 2026-11-14
 
 Build 4. Release notes: `release-notes/0.3.0.md`.

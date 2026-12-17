@@ -41,8 +41,13 @@ final class Daemon {
 
     /// False until the model is loaded. The event tap is installed before the
     /// load so permission failures surface immediately, which leaves a window
-    /// where a key press has nothing to transcribe into.
+    /// where a key press has nothing to transcribe into. A press in that
+    /// window records all the same, and its transcription waits for
+    /// `modelLoad`: 0.3.0 dropped the press, and after a restart the load
+    /// took 88 s in which ten presses did nothing.
     private var ready = false
+    /// The model load in progress or done; true once the engine is ready.
+    private var modelLoad: Task<Bool, Never>?
 
     /// Poll that watches for the Accessibility grant arriving.
     private var permissionPoll: Timer?
@@ -221,7 +226,7 @@ final class Daemon {
             }
         }
 
-        Task.detached(priority: .userInitiated) {
+        modelLoad = Task.detached(priority: .userInitiated) {
             // Fetch the weights first, with progress. Doing this inside
             // `prepare()` would work but say nothing: on a fresh machine the
             // menu would read "loading model…" for several minutes while 1.6 GB
@@ -243,7 +248,7 @@ final class Daemon {
                     await MainActor.run {
                         DaemonHolder.live?.menuBar?.note("model download failed")
                     }
-                    return
+                    return false
                 }
             }
 
@@ -254,11 +259,12 @@ final class Daemon {
             } catch {
                 log("couldn't load the model: \(error)")
                 await MainActor.run { DaemonHolder.live?.menuBar?.note("model failed to load") }
-                return
+                return false
             }
             let elapsed = Date().timeIntervalSince(started)
             log(String(format: "✓ %@ ready — %.1f s", engine.model, elapsed))
             await MainActor.run { DaemonHolder.live?.engineBecameReady() }
+            return true
         }
     }
 
@@ -491,7 +497,12 @@ final class Daemon {
     fileprivate func engineBecameReady() {
         ready = true
         if HotkeyMonitor.hasAccessibilityPermission {
-            setIndicator(.idle)
+            // A recording made during the load owns the indicator.
+            if capture.isRecording {
+                if ptt.state != .locked { overlay?.setDetail(nil) }
+            } else if finishing.pending == 0 {
+                setIndicator(.idle)
+            }
             menuBar?.note("ready to listen")
         } else {
             menuBar?.setNeedsPermission(true)
@@ -594,15 +605,12 @@ final class Daemon {
             // that belongs to a recording in progress (the second tap, the
             // stop of a hands-free one) always goes through.
             if ptt.state == .idle {
-                guard ready else {
-                    log("  (model still loading)")
-                    return
-                }
                 if finishing.pending >= Self.maxQueued {
                     log("  (\(finishing.pending) recordings still being transcribed — not recording)")
                     menuBar?.note("still transcribing — wait a moment")
                     return
                 }
+                if !ready { log("  (model still loading — the recording waits for it)") }
                 if finishing.pending > 0, verbose { log("  (previous transcription still running — queued after it)") }
             }
             apply(ptt.press(at: now))
@@ -622,6 +630,10 @@ final class Daemon {
                     overlay?.setDetail(wait.prompt.map { "agent: \($0)" } ?? "the answer goes to the agent")
                 }
                 setIndicator(.recording)
+                if !ready {
+                    menuBar?.note("recording — the model is still loading")
+                    overlay?.setDetail("model loading · keep talking")
+                }
                 startLivePreview()
                 startRecordingWatch()
             } catch {
@@ -745,7 +757,7 @@ final class Daemon {
     }
 
     private func refreshLivePreview() {
-        guard !liveInFlight, capture.isRecording else { return }
+        guard ready, !liveInFlight, capture.isRecording else { return }
         let samples = capture.snapshot()
         // Under a second, Whisper returns nothing worth showing.
         guard Double(samples.count) >= AudioLoader.sampleRate else { return }
@@ -815,6 +827,19 @@ final class Daemon {
             // A newer recording owns the indicator while it runs. This
             // recording still counts in `pending` until it returns.
             if !capture.isRecording { setIndicator(finishing.pending > 1 ? .transcribing : .idle) }
+        }
+
+        // Recorded while the model was loading: wait for it. A load that
+        // failed keeps the audio for Retry instead of losing it.
+        if !ready {
+            let loaded = await modelLoad?.value ?? false
+            guard loaded else {
+                log("✗ the model did not load — the recording is kept for Retry")
+                failedRecording = samples
+                menuBar?.setRetryAvailable(true)
+                menuBar?.note("model failed to load — recording kept")
+                return
+            }
         }
 
         let started = Date()

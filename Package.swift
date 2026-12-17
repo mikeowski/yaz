@@ -11,9 +11,12 @@ let package = Package(
         .package(url: "https://github.com/sparkle-project/Sparkle", from: "2.10.0"),
     ],
     targets: [
+        // Catches Objective-C exceptions for Swift (see ObjCTry.h).
+        .target(name: "ObjCTry"),
         .executableTarget(
             name: "yaz",
             dependencies: [
+                "ObjCTry",
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
                 .product(name: "FluidAudio", package: "FluidAudio"),
                 .product(name: "WhisperKit", package: "WhisperKit"),
