@@ -2,6 +2,7 @@ import AVFoundation
 import Accelerate
 import AudioToolbox
 import Foundation
+import ObjCTry
 
 /// Captures microphone audio while the hotkey is held and returns 16 kHz mono
 /// Float32 samples on release.
@@ -36,7 +37,15 @@ final class AudioCapture: @unchecked Sendable {
     /// the recording indicator.
     var onLevel: (@Sendable (Float) -> Void)?
 
-    private let engine = AVAudioEngine()
+    /// Replaced when the audio hardware changed under it (`stale`): an
+    /// engine keeps the input format it first saw, and installing a tap on
+    /// it after the microphone changed raises an Objective-C exception.
+    /// 0.3.0 kept one engine for the life of the process and ended on the
+    /// next key press after a device came or went (crash reports,
+    /// 2026-12-17: `AudioCapture.start()` → `installTap` → abort).
+    private var engine = AVAudioEngine()
+    private var stale = false
+    private var configurationObserver: NSObjectProtocol?
     private let lock = NSLock()
     private var samples: [Float] = []
     private var running = false
@@ -66,44 +75,97 @@ final class AudioCapture: @unchecked Sendable {
         lock.withLock { samples }
     }
 
+    init() {
+        // Any engine in this process: the hardware it was built for changed.
+        configurationObserver = NotificationCenter.default.addObserver(
+            forName: .AVAudioEngineConfigurationChange, object: nil, queue: nil
+        ) { [weak self] _ in
+            guard let self else { return }
+            self.lock.withLock { self.stale = true }
+        }
+    }
+
+    deinit {
+        if let configurationObserver { NotificationCenter.default.removeObserver(configurationObserver) }
+    }
+
     /// Begin capturing. Idempotent.
+    ///
+    /// Never ends the process: a failure is thrown, after one more try on a
+    /// new engine.
     func start() throws {
         lock.lock()
         guard !running else { lock.unlock(); return }
         samples.removeAll(keepingCapacity: true)
         sawSignal = false
         hitLimit = false
+        let rebuild = stale
+        stale = false
         lock.unlock()
 
-        let input = engine.inputNode
-        selectDevice(on: input)
-        let inputFormat = input.outputFormat(forBus: 0)
+        if rebuild { engine = AVAudioEngine() }
+        do {
+            try startEngine()
+        } catch {
+            log("microphone: \(error) — trying again with a new audio engine")
+            engine = AVAudioEngine()
+            try startEngine()
+        }
 
+        lock.withLock { running = true }
+    }
+
+    /// One attempt on the current engine.
+    private func startEngine() throws {
         guard let target = AVAudioFormat(
             commonFormat: .pcmFormatFloat32,
             sampleRate: AudioLoader.sampleRate,
             channels: 1,
             interleaved: false
-        ), let converter = AVAudioConverter(from: inputFormat, to: target) else {
-            throw CaptureError.converterUnavailable("\(inputFormat)")
+        ) else {
+            throw CaptureError.converterUnavailable("16 kHz mono")
         }
+        let engine = self.engine
+        let conversion = Conversion(target: target)
+        var failure: Error?
 
-        // Tap in the device's native format and convert inside the callback:
-        // asking the tap for a format the hardware does not produce is how you
-        // end up with an empty file.
-        input.installTap(onBus: 0, bufferSize: 4096, format: inputFormat) { [weak self] buffer, _ in
-            self?.append(buffer, converter: converter, target: target)
+        // Everything that touches the engine's graph can raise.
+        let raised = YazCatchException {
+            let input = engine.inputNode
+            self.selectDevice(on: input)
+            let inputFormat = input.outputFormat(forBus: 0)
+            guard Self.isUsable(sampleRate: inputFormat.sampleRate, channels: inputFormat.channelCount) else {
+                failure = CaptureError.engineStartFailed("no usable input device (\(inputFormat))")
+                return
+            }
+
+            // Tap in whatever the device produces (`format: nil`) and convert
+            // inside the callback: asking the tap for a format the hardware
+            // does not produce is how you end up with an empty file, or with
+            // an exception when the device changed since the format was read.
+            input.installTap(onBus: 0, bufferSize: 4096, format: nil) { [weak self] buffer, _ in
+                self?.append(buffer, conversion: conversion)
+            }
+
+            engine.prepare()
+            do {
+                try engine.start()
+            } catch {
+                input.removeTap(onBus: 0)
+                failure = CaptureError.engineStartFailed("\(error.localizedDescription)")
+            }
         }
-
-        engine.prepare()
-        do {
-            try engine.start()
-        } catch {
-            input.removeTap(onBus: 0)
-            throw CaptureError.engineStartFailed("\(error.localizedDescription)")
+        if let raised {
+            _ = YazCatchException { engine.inputNode.removeTap(onBus: 0) }
+            throw CaptureError.engineStartFailed(raised.reason ?? raised.name.rawValue)
         }
+        if let failure { throw failure }
+    }
 
-        lock.withLock { running = true }
+    /// A device that is going away reports 0 Hz or no channels; a tap on
+    /// that format raises.
+    static func isUsable(sampleRate: Double, channels: UInt32) -> Bool {
+        sampleRate > 0 && channels > 0
     }
 
     /// Stop capturing and return everything collected. Idempotent; a second
@@ -115,8 +177,11 @@ final class AudioCapture: @unchecked Sendable {
         running = false
         lock.unlock()
 
-        engine.stop()
-        engine.inputNode.removeTap(onBus: 0)
+        let engine = self.engine
+        _ = YazCatchException {
+            engine.stop()
+            engine.inputNode.removeTap(onBus: 0)
+        }
 
         return lock.withLock {
             let captured = samples
@@ -155,11 +220,9 @@ final class AudioCapture: @unchecked Sendable {
         }
     }
 
-    private func append(
-        _ buffer: AVAudioPCMBuffer,
-        converter: AVAudioConverter,
-        target: AVAudioFormat
-    ) {
+    private func append(_ buffer: AVAudioPCMBuffer, conversion: Conversion) {
+        guard let converter = conversion.converter(from: buffer.format) else { return }
+        let target = conversion.target
         let ratio = target.sampleRate / buffer.format.sampleRate
         let capacity = AVAudioFrameCount(Double(buffer.frameLength) * ratio) + 1024
         guard let output = AVAudioPCMBuffer(pcmFormat: target, frameCapacity: capacity) else {
@@ -197,6 +260,26 @@ final class AudioCapture: @unchecked Sendable {
         lock.unlock()
 
         onLevel?(peak)
+    }
+}
+
+/// The converter for the format the tap delivers, made at the first buffer
+/// and again if the format changes. Used from the tap's thread only.
+private final class Conversion: @unchecked Sendable {
+    let target: AVAudioFormat
+    private var source: AVAudioFormat?
+    private var current: AVAudioConverter?
+
+    init(target: AVAudioFormat) { self.target = target }
+
+    func converter(from format: AVAudioFormat) -> AVAudioConverter? {
+        if let current, let source, source == format { return current }
+        guard AudioCapture.isUsable(sampleRate: format.sampleRate, channels: format.channelCount) else {
+            return nil
+        }
+        source = format
+        current = AVAudioConverter(from: format, to: target)
+        return current
     }
 }
 
