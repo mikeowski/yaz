@@ -6,6 +6,28 @@ Notable changes to yaz. Format loosely follows
 
 ## [Unreleased]
 
+## [0.3.2] — 2026-12-24
+
+Build 6. Release notes: `release-notes/0.3.2.md`.
+
+### Added
+
+- **Term repair shows what it changed.** After a dictation in which a term
+  was repaired, the pill stays for three seconds with the replacement
+  ("fixed · pul rikuest → pull request"), and the menu has the same line.
+  Before, a replacement was only in the log and the history window.
+
+### Fixed
+
+- **A heading on screen no longer rewrites an ordinary word.** With
+  "Uygulama" on screen, a dictated "uygulamada" became "Uygulama'da". A
+  plain capitalised word from the screen now only repairs a mangled
+  spelling ("Vörsel" → "Vercel"); a word that already begins with its
+  letters is left as dictated. Names with an inner capital or a digit
+  ("GitHub", "S3Bucket") and the user's own terms work as before.
+- The pill no longer disappears when it is shown again within a fifth of
+  a second of being hidden.
+
 ## [0.3.1] — 2026-12-24
 
 Build 5. Release notes: `release-notes/0.3.1.md`.
