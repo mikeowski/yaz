@@ -210,13 +210,28 @@ final class HotkeyMonitor: @unchecked Sendable {
     /// — and not one event ever delivered, because the TCC records were stale
     /// after the app bundle was replaced. Nothing in the system reports that;
     /// the only observable is silence, so silence has to be the signal.
+    ///
+    /// Silence alone is not enough, though: nobody pressing a modifier is
+    /// silent too, and the warning used to fire 75 s after any launch the
+    /// user did not type into. So the check repeats until the keyboard
+    /// itself reports a modifier press that the tap did not deliver.
     private func startSilenceWatchdog() {
         watchdog?.invalidate()
+        let installed = ProcessInfo.processInfo.systemUptime
         let timer = Timer.scheduledTimer(
-            withTimeInterval: Self.silenceTimeout, repeats: false
+            withTimeInterval: Self.silenceTimeout, repeats: true
         ) { [weak self] _ in
             DispatchQueue.main.async {
-                guard let self, self.eventsLogged == 0 else { return }
+                guard let self, self.watchdog != nil else { return }
+                let sinceModifier = CGEventSource.secondsSinceLastEventType(
+                    .hidSystemState, eventType: .flagsChanged)
+                guard Self.tapIsDeaf(
+                    eventsSeen: self.eventsLogged,
+                    secondsSinceModifier: sinceModifier,
+                    secondsSinceInstall: ProcessInfo.processInfo.systemUptime - installed)
+                else { return }
+                self.watchdog?.invalidate()
+                self.watchdog = nil
                 let enabled = self.tap.map { CGEvent.tapIsEnabled(tap: $0) } ?? false
                 log("warning: the keyboard listener has seen no events in"
                     + " \(Int(Self.silenceTimeout))s (tap enabled=\(enabled))")
@@ -228,6 +243,15 @@ final class HotkeyMonitor: @unchecked Sendable {
         }
         RunLoop.main.add(timer, forMode: .common)
         watchdog = timer
+    }
+
+    /// The tap is deaf when the keyboard reported a modifier press after the
+    /// tap was installed and the tap delivered nothing. The second of margin
+    /// keeps a press from just before the install out of it.
+    static func tapIsDeaf(
+        eventsSeen: Int, secondsSinceModifier: TimeInterval, secondsSinceInstall: TimeInterval
+    ) -> Bool {
+        eventsSeen == 0 && secondsSinceModifier < secondsSinceInstall - 1
     }
 
     /// macOS disables a tap that misbehaves or times out. Turning it back on is

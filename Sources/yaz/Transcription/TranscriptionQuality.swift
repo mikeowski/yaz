@@ -40,6 +40,9 @@ struct TranscriptionQuality: Sendable, Equatable {
         /// A single token repeated this many times in a row is a decode loop
         /// even when the compression ratio has not caught up yet.
         var maxTokenRepeats: Int = 4
+        /// Drop a transcript that is only a sentence Whisper writes for
+        /// silence (`SilenceHallucinations`).
+        var rejectSilencePhrases = true
 
         static let `default` = Thresholds()
 
@@ -50,7 +53,8 @@ struct TranscriptionQuality: Sendable, Equatable {
             minAvgLogProb: -.greatestFiniteMagnitude,
             maxCompressionRatio: .greatestFiniteMagnitude,
             lowConfidenceLogProb: -.greatestFiniteMagnitude,
-            maxTokenRepeats: .max
+            maxTokenRepeats: .max,
+            rejectSilencePhrases: false
         )
     }
 
@@ -107,6 +111,10 @@ struct TranscriptionQuality: Sendable, Equatable {
         }
 
         // Text-shaped checks run for every engine, with or without signals.
+        if thresholds.rejectSilencePhrases, SilenceHallucinations.matches(trimmed) {
+            return .init(
+                verdict: .rejected(reason: "a sentence Whisper writes for silence"), signals: signals)
+        }
         if repeatsExcessively(trimmed, limit: thresholds.maxTokenRepeats) {
             return .init(verdict: .rejected(reason: "the same word repeated back to back"), signals: signals)
         }

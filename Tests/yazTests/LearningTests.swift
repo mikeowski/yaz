@@ -192,3 +192,27 @@ struct LearnerTests {
         #expect(LearnedRules.load(from: url) == LearnedRules())
     }
 }
+
+@Suite("UnreadableApps — where learning cannot see the text")
+struct UnreadableAppsTests {
+
+    @Test("an app is reported the first time only")
+    func reportedOnce() {
+        var apps = UnreadableApps()
+        let first = apps.noteUnreadable("com.superlogical.rex")
+        let second = apps.noteUnreadable("com.superlogical.rex")
+        let other = apps.noteUnreadable("com.openai.codex")
+        #expect(first)
+        #expect(!second)
+        #expect(other)
+    }
+
+    @Test("an app that was read again is reported anew when it fails later")
+    func readableAgain() {
+        var apps = UnreadableApps()
+        _ = apps.noteUnreadable("com.openai.codex")
+        apps.noteReadable("com.openai.codex")
+        let again = apps.noteUnreadable("com.openai.codex")
+        #expect(again)
+    }
+}
