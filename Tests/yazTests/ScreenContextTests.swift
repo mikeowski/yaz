@@ -69,6 +69,54 @@ struct ScreenContextTests {
         #expect(with.text.contains("Vercel"))
     }
 
+    @Test(
+        "an ordinary word that is a heading on screen stays as dictated",
+        arguments: [
+            "bu uygulamada yapmayı planladığımız", "uygulamayı aç", "uygulamanın ayarları",
+            "uygulaması güzel", "uygulamalar klasörü", "yeni uygulama",
+        ])
+    func headingWord(sentence: String) async {
+        let pipeline = TranscriptPipeline(config: Config())
+        let screen = ScreenContext.terms(in: "Uygulama\nAyarlar Dosya Proje", lexicon: .turkish)
+        let output = await pipeline.process(sentence, context: screen)
+        #expect(output.text.lowercased() == sentence)
+        #expect(output.corrections.isEmpty)
+    }
+
+    @Test("a plain capitalised screen word still repairs a mangled spelling")
+    func plainNameStillRepairs() async {
+        let pipeline = TranscriptPipeline(config: Config())
+        let screen = ScreenContext.terms(in: "Vercel", lexicon: .turkish)
+        #expect(screen.first?.spellingOnly == true)
+        let output = await pipeline.process("Vörsel'e deploy ettim", context: screen)
+        #expect(output.text.contains("Vercel"))
+    }
+
+    @Test("the right repair from real use still happens: Cloud becomes Claude")
+    func cloudToClaude() async {
+        let pipeline = TranscriptPipeline(config: Config())
+        let screen = ScreenContext.terms(in: "Claude", lexicon: .turkish)
+        let output = await pipeline.process("Cloud ile konuş", context: screen)
+        #expect(output.text.contains("Claude"))
+    }
+
+    @Test("a screen word shaped like a name still gets its capitals and apostrophe")
+    func shapedName() async {
+        let pipeline = TranscriptPipeline(config: Config())
+        let screen = ScreenContext.terms(in: "GitHub", lexicon: .turkish)
+        #expect(screen.first?.spellingOnly == false)
+        let output = await pipeline.process("githubda aç", context: screen)
+        #expect(output.text.contains("GitHub'da"))
+    }
+
+    @Test("a term from the user's own list keeps the capital and the apostrophe")
+    func ownTermUnchanged() async {
+        let pipeline = TranscriptPipeline(config: Config())
+        let own = [VocabularyTerm(canonical: "Uygulama", minSimilarity: ScreenContext.minSimilarity)]
+        let output = await pipeline.process("bu uygulamada yapmayı planladığımız", context: own)
+        #expect(output.text.contains("Uygulama'da"))
+    }
+
     @Test("adding terms keeps blocks")
     func addingKeepsBlocks() {
         let base = Vocabulary(terms: [], blocked: [Vocabulary.Block(heard: "Vörsel", term: "Vercel")])

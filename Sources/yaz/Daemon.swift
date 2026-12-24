@@ -963,6 +963,13 @@ final class Daemon {
                     lastInsert = nil
                 }
                 lastText = processed.text
+                // What term repair changed, on screen: it was only in the
+                // log before, so a wrong replacement went unseen.
+                if outcome == .inserted, !capture.isRecording,
+                   let notice = RepairNotice.text(for: processed.corrections) {
+                    overlay?.showNotice(notice)
+                    menuBar?.note("fixed: \(notice)")
+                }
                 runHook(with: processed.text)
                 if outcome == .inserted, config.learn,
                    Vocabulary.isSupported(language: appConfig.language),

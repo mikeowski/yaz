@@ -572,3 +572,39 @@ struct VocabularyWrittenTermTests {
         #expect(!fitbitAir.correct("Google Fitbit Air'ın fiyatı ne?").didChange)
     }
 }
+
+@Suite("RepairNotice — what term repair changed, on screen")
+struct RepairNoticeTests {
+
+    private func correction(_ from: String, _ to: String) -> Vocabulary.Correction {
+        .init(from: from, to: to, score: 0.9, matchedBy: .normalized)
+    }
+
+    @Test("nothing replaced, nothing shown")
+    func none() {
+        #expect(RepairNotice.text(for: []) == nil)
+    }
+
+    @Test("one replacement is written out")
+    func one() {
+        #expect(RepairNotice.text(for: [correction("pul rikuest", "pull request")])
+            == "pul rikuest → pull request")
+    }
+
+    @Test("more than two are counted, not listed")
+    func many() {
+        let text = RepairNotice.text(for: [
+            correction("a1", "b1"), correction("a2", "b2"), correction("a3", "b3"), correction("a4", "b4"),
+        ])
+        #expect(text == "a1 → b1, a2 → b2, +2")
+    }
+
+    @Test("the pipeline's own corrections make the notice")
+    func fromPipeline() async {
+        var config = Config()
+        config.vocabulary = [VocabularyTerm(canonical: "pull request")]
+        let pipeline = TranscriptPipeline(config: config)
+        let output = await pipeline.process("pul rikuest oluştur")
+        #expect(RepairNotice.text(for: output.corrections) == "pul rikuest → pull request")
+    }
+}
