@@ -3,6 +3,28 @@
     <channel>
         <title>yaz</title>
         <item>
+            <title>0.3.1</title>
+            <pubDate>Thu, 24 Dec 2026 16:36:58 +0300</pubDate>
+            <sparkle:version>5</sparkle:version>
+            <sparkle:shortVersionString>0.3.1</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description><![CDATA[<!doctype html><meta charset=utf-8><body style='font: 13px -apple-system'><h3>The key always answers</h3>
+<ul>
+<li><b>yaz no longer quits on a key press.</b> After an audio device came or went (a Bluetooth speaker, a display, an iPhone microphone), the next press could end the app. The microphone is set up again when the hardware changes, and a failure shows &quot;microphone unavailable&quot; instead.</li>
+<li><b>A press while the model is loading records.</b> After a launch the model takes seconds to load, sometimes more than a minute after a restart, and every press in that time was dropped. The recording starts at once and the text is pasted when the model is ready.</li>
+<li><b>A skipped recording says why.</b> A hold that was too short, silent or without speech now leaves a line in the log, and the menu says when the microphone gave no sound.</li>
+</ul>
+<h3>Fixed</h3>
+<ul>
+<li><b>A silent hold pastes nothing.</b> Whisper answers room noise with lines like &quot;Altyazı M.K.&quot; or &quot;Thanks for watching&quot;; a transcript that is only such a line is dropped.</li>
+<li><b>Two dictations in a row get a space between them.</b></li>
+<li><b>No false &quot;permissions look stale&quot; note</b> after a launch during which no modifier key was pressed.</li>
+<li>The menu says once when learning cannot read the text in an app.</li>
+</ul>]]></description>
+            <enclosure url="https://yaz.mike4.dev/downloads/yaz-0.3.1.dmg" length="8768267" type="application/octet-stream" sparkle:edSignature="J25gbwAdjVi72u1SiKESyqUr7iM+TjY14ixxRiJzn0MfOyT3g3xxtTEpbEJQJF2W5GAxnpIddNz44RoGvu/lDQ=="/>
+        </item>
+        <item>
             <title>0.3.0</title>
             <pubDate>Sun, 15 Nov 2026 01:04:19 +0300</pubDate>
             <sparkle:version>4</sparkle:version>

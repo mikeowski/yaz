@@ -1,13 +1,13 @@
 {
   "name": "yaz",
-  "version": "0.3.0",
-  "build": "4",
-  "file": "yaz-0.3.0.dmg",
-  "url": "/downloads/yaz-0.3.0.dmg",
-  "sha256": "5293c03a3c3f5cd1af4ba5d157871c434a8af7e618b719f9df57c6f6c3ff73c4",
-  "size": 8744455,
+  "version": "0.3.1",
+  "build": "5",
+  "file": "yaz-0.3.1.dmg",
+  "url": "/downloads/yaz-0.3.1.dmg",
+  "sha256": "125992d5363fc0dce5c966aee89e88c04fca6f5ee3145c718e79f4c645bee10b",
+  "size": 8768267,
   "minimumSystemVersion": "26.0",
   "architectures": ["arm64"],
   "notarized": true,
-  "releasedAt": "2026-11-14T22:04:19Z"
+  "releasedAt": "2026-12-24T13:36:58Z"
 }
