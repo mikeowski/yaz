@@ -3,6 +3,24 @@
     <channel>
         <title>yaz</title>
         <item>
+            <title>0.3.2</title>
+            <pubDate>Thu, 24 Dec 2026 18:47:38 +0300</pubDate>
+            <sparkle:version>6</sparkle:version>
+            <sparkle:shortVersionString>0.3.2</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description><![CDATA[<!doctype html><meta charset=utf-8><body style='font: 13px -apple-system'><h3>See what term repair does</h3>
+<ul>
+<li><b>The pill shows each repair.</b> When yaz corrects a term in what you said, the pill stays for three seconds with the change (&quot;fixed · pul rikuest → pull request&quot;). The menu has the same line. Until now a repair was only in the log and the history window.</li>
+</ul>
+<h3>Fixed</h3>
+<ul>
+<li><b>A heading on screen no longer rewrites an ordinary word.</b> With &quot;Uygulama&quot; on screen, a dictated &quot;uygulamada&quot; became &quot;Uygulama&#x27;da&quot;. A plain capitalised word from the screen now only repairs a mangled spelling; names like &quot;GitHub&quot; and your own terms work as before.</li>
+<li>The pill no longer disappears when it is shown again right after being hidden.</li>
+</ul>]]></description>
+            <enclosure url="https://yaz.mike4.dev/downloads/yaz-0.3.2.dmg" length="8770854" type="application/octet-stream" sparkle:edSignature="PYoa2FaW2Ja8msKDyXjTAdLyvuMyElH3l6mMK14p3IrUOjVSrw1exmy53eY+xOlMlVyySMOLXY/XxZSe08SRAA=="/>
+        </item>
+        <item>
             <title>0.3.1</title>
             <pubDate>Thu, 24 Dec 2026 16:36:58 +0300</pubDate>
             <sparkle:version>5</sparkle:version>
@@ -54,23 +72,6 @@
 <li>&quot;Neue Zeile, danke.&quot; is a line break again when Whisper joins the sentences with a comma.</li>
 </ul>]]></description>
             <enclosure url="https://yaz.mike4.dev/downloads/yaz-0.3.0.dmg" length="8744455" type="application/octet-stream" sparkle:edSignature="jyIm7hxfkTY5dJ93LKPPFVdoxF5PL5ZUJ/IFQv/aOjqjXKgD2DroDD+fRj1kZLgLfpBxZiPZRIQ6cifYs592BA=="/>
-        </item>
-        <item>
-            <title>0.2.1</title>
-            <pubDate>Sat, 14 Nov 2026 20:29:11 +0300</pubDate>
-            <sparkle:version>3</sparkle:version>
-            <sparkle:shortVersionString>0.2.1</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description><![CDATA[<!doctype html><meta charset=utf-8><body style='font: 13px -apple-system'><h3>Term repair leaves your Turkish alone</h3>
-<ul>
-<li><b>Turkish endings stay yours.</b> yaz no longer reads a Turkish ending as part of a term: &quot;inputuna&quot; stays &quot;inputuna&quot; (it was &quot;Notion&quot;), &quot;mergele&quot; and &quot;deployla&quot; stay as you said them.</li>
-<li><b>A name keeps its ending.</b> When a term is heard with an ending and no apostrophe, the ending comes back after one: &quot;Notiona&quot; → <code>Notion&#x27;a</code>, &quot;Körsırda&quot; → <code>Cursor&#x27;da</code>, &quot;Cloud koda sor&quot; → <code>Claude Code&#x27;a sor</code>. Before, the ending was dropped.</li>
-<li><b>Words that only sound like a term stay.</b> &quot;kursörü&quot; is the pointer, not Cursor; &quot;Code&#x27;a sor&quot; is not Cursor either.</li>
-<li>A name on screen no longer swallows the word after it: &quot;Fitbit Air&#x27;ın&quot; keeps its &quot;Air&quot;.</li>
-</ul>
-<p>The test set now has 26 sentences of developer Turkish and 5 names with endings; 0.2.0 got 10 of them wrong. <code>yaz eval --history</code> replays your own dictations through the new rules, on your Mac only.</p>]]></description>
-            <enclosure url="https://yaz.mike4.dev/downloads/yaz-0.2.1.dmg" length="8650153" type="application/octet-stream" sparkle:edSignature="/xWsFGTsuQjhGG9DtxBIx81M/PthJ39UO8rA3JyGY3oPidEomNVRUyr6UXK5GSZfKB7GB/GTXTz88n0SDjxPCw=="/>
         </item>
     </channel>
 </rss>
