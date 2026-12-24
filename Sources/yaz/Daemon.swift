@@ -58,6 +58,8 @@ final class Daemon {
 
     /// The last text pasted, for "Paste Last Dictation".
     private var lastText: String?
+    /// The last insertion, to put a space before a dictation that continues it.
+    private var lastInsert: DictationJoin.Last?
 
     /// While recording: catches a missed key-up and the length cap.
     private var recordingWatch: Timer?
@@ -78,6 +80,8 @@ final class Daemon {
     private var profilePipelines: [String: TranscriptPipeline] = [:]
     /// The user's own evaluation cases (`PersonalCorpus`).
     private var personal = PersonalCorpus.load(repairing: true)
+    /// Apps whose text fields the read-back could not read.
+    private var unreadableApps = UnreadableApps()
     /// Read-backs learn one at a time.
     private let learning = OrderedWork()
     /// How long a dictation is watched for fixes at most.
@@ -300,6 +304,7 @@ final class Daemon {
             log("↶ removed the last dictation")
             menuBar?.note("last dictation removed")
             self.lastText = nil
+            self.lastInsert = nil
         } else {
             log("○ the last dictation is no longer right before the cursor, nothing removed")
             menuBar?.note("nothing removed: the text has changed")
@@ -358,8 +363,15 @@ final class Daemon {
             guard let self, self.config.learn else { return }
             if !readAnything {
                 log("○ learning: could not read the text field in \(bundleID) through Accessibility")
+                // Said once per app: learning from fixes is blind there (the
+                // terminals and agent apps checked so far expose no text).
+                if self.unreadableApps.noteUnreadable(bundleID) {
+                    let name = AppEnvironment.frontmostApp()?.name ?? bundleID
+                    self.menuBar?.note("learning cannot read the text in \(name)")
+                }
                 return
             }
+            self.unreadableApps.noteReadable(bundleID)
             await self.learning.enqueue { [weak self] in
                 await self?.learn(from: tracker, pasted: pasted, corrections: corrections)
             }.value
@@ -934,10 +946,22 @@ final class Daemon {
                 log("→ sent to the waiting agent")
                 menuBar?.note("sent to the agent")
             } else {
+                let now = ProcessInfo.processInfo.systemUptime
+                let continues = DictationJoin.continues(
+                    processed.text, after: lastInsert, in: target?.bundleID,
+                    now: now, secondsSinceInput: DictationJoin.secondsSinceUserInput())
                 let outcome = front?.bundleID == target?.bundleID
-                    ? TextInjector.inject(processed.text, mode: config.injectMode)
+                    ? TextInjector.inject(processed.text, mode: config.injectMode, leadingSpace: continues)
                     : TextInjector.leaveOnClipboard(processed.text, because: .focusMoved)
                 report(outcome)
+                switch outcome {
+                case .inserted, .pastedAndKept:
+                    lastInsert = .init(
+                        text: processed.text, bundleID: target?.bundleID,
+                        at: ProcessInfo.processInfo.systemUptime)
+                case .onClipboard, .empty:
+                    lastInsert = nil
+                }
                 lastText = processed.text
                 runHook(with: processed.text)
                 if outcome == .inserted, config.learn,
@@ -965,10 +989,14 @@ final class Daemon {
             // failure worth shouting about.
             // A voice-check drop is always logged: if the threshold is wrong
             // for someone's microphone, the log is where they will see it.
-            if case .noSpeechDetected = error {
-                log("○ skipped: \(error.description)")
-            } else if verbose {
-                log("○ \(error.description)")
+            // Every skip is logged, not only the voice check's: a hold that
+            // produced nothing and left no line looked like a key that did
+            // not work (five presses in a row, then a restart, 2026-12).
+            log("○ skipped: \(error.description)")
+            switch error {
+            case .audioSilent: menuBar?.note("skipped — no sound from the microphone")
+            case .noSpeechDetected: menuBar?.note("skipped — no speech heard")
+            default: break
             }
             if !sawSignal && !samples.isEmpty {
                 // Distinguish "you were quiet" from "the mic is dead".

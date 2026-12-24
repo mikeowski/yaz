@@ -88,11 +88,13 @@ enum TextInjector {
     /// (0.2 pasted into nothing, then restored the old clipboard over it).
     @MainActor
     @discardableResult
-    static func inject(_ text: String, mode: Mode = .paste) -> Outcome {
+    static func inject(_ text: String, mode: Mode = .paste, leadingSpace: Bool = false) -> Outcome {
         // Spaces only: a line break at either end is a "yeni paragraf"
         // (`VoiceCommands`); Whisper's own output never has one.
-        let trimmed = text.trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty else { return .empty }
+        let bare = text.trimmingCharacters(in: .whitespaces)
+        guard !bare.isEmpty else { return .empty }
+        // The text continues the last dictation (`DictationJoin`).
+        let trimmed = leadingSpace ? " " + bare : bare
 
         switch blocker(trusted: AXIsProcessTrusted(), secureInput: IsSecureEventInputEnabled()) {
         case .noAccessibility:
