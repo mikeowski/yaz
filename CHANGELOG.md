@@ -6,7 +6,27 @@ Notable changes to yaz. Format loosely follows
 
 ## [Unreleased]
 
+## [0.3.1] — 2026-12-24
+
+Build 5. Release notes: `release-notes/0.3.1.md`.
+
 ### Fixed
+
+- **A silent hold pastes nothing.** Whisper answers room noise with the
+  lines subtitled videos end on ("Altyazı M.K.", "Thanks for watching").
+  A transcript that is only such a line is dropped; the same words inside
+  a real dictation stay.
+- **Two dictations in a row get a space between them.** The second arrived
+  glued to the first ("gerek.İkinci"). It takes a space in front when it
+  goes into the same app and no key or mouse button was pressed since.
+- **No false "permissions look stale" note.** The warning came 75 s after
+  any launch during which no modifier key was pressed. It now waits for a
+  modifier press the keyboard reported and the listener did not receive.
+- **A skipped recording says why.** A hold that was too short, silent or
+  without speech left no line in the log and nothing in the menu, which
+  looked like a key that did not work.
+- **The menu says where learning cannot see.** In an app whose text field
+  gives nothing back through Accessibility, the menu says so once.
 
 - **yaz no longer quits on a key press.** After an audio device came or went
   (a Bluetooth speaker, a display, an iPhone microphone), the next press
