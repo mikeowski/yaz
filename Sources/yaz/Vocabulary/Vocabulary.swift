@@ -11,11 +11,21 @@ struct VocabularyTerm: Sendable, Equatable {
     /// Per-term override of the match threshold. Lower widens recall, higher
     /// demands a closer match.
     let minSimilarity: Double?
+    /// Repairs a mangled spelling only: a word that already begins with the
+    /// term's letters is left exactly as written, with no capital and no
+    /// apostrophe added. For a term nobody vetted (`ScreenContext`): a
+    /// heading "Uygulama" on screen turned a dictated "uygulamada" into
+    /// "Uygulama'da" (real use, 2026-12-24).
+    let spellingOnly: Bool
 
-    init(canonical: String, aliases: [String] = [], minSimilarity: Double? = nil) {
+    init(
+        canonical: String, aliases: [String] = [], minSimilarity: Double? = nil,
+        spellingOnly: Bool = false
+    ) {
         self.canonical = canonical
         self.aliases = aliases
         self.minSimilarity = minSimilarity
+        self.spellingOnly = spellingOnly
     }
 
     var wordCount: Int {
@@ -112,6 +122,7 @@ struct Vocabulary: Sendable {
         let skeleton: String
         let wordCount: Int
         let minSimilarity: Double?
+        let spellingOnly: Bool
     }
 
     init(
@@ -140,7 +151,8 @@ struct Vocabulary: Sendable {
                     normalized: PhoneticKey.normalize(trimmed),
                     skeleton: PhoneticKey.skeleton(trimmed),
                     wordCount: max(1, trimmed.split(whereSeparator: \.isWhitespace).count),
-                    minSimilarity: term.minSimilarity
+                    minSimilarity: term.minSimilarity,
+                    spellingOnly: term.spellingOnly
                 ))
             }
         }
@@ -248,6 +260,13 @@ struct Vocabulary: Sendable {
         guard !stems.joined().trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
 
         let original = window.map(\.core).joined(separator: " ")
+        // Whisper already wrote the term's letters: an inflected ordinary
+        // word, or the term itself. Nothing to repair.
+        if entry.spellingOnly,
+           PhoneticKey.lowercasedTurkish(stems.joined(separator: " "))
+            .hasPrefix(PhoneticKey.lowercasedTurkish(entry.canonical)) {
+            return nil
+        }
         // Protection is decided on the words as heard: cutting an ending off
         // "sonra" must not turn it into something the lexicon does not know.
         let isProtected = lexicon.containsCommonWord(stems)

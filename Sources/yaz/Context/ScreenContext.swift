@@ -56,8 +56,18 @@ enum ScreenContext {
             return a != b ? a > b : $0.offset < $1.offset
         }.map(\.element)
         return ranked.prefix(maxTerms).map {
-            VocabularyTerm(canonical: $0, minSimilarity: minSimilarity)
+            VocabularyTerm(
+                canonical: $0, minSimilarity: minSimilarity, spellingOnly: !isShapedLikeAName($0))
         }
+    }
+
+    /// An inner capital, a digit or an underscore (`GitHub`, `S3Bucket`,
+    /// `CORS`): no ordinary word is written so. A plain capitalised word
+    /// ("Vercel", but also a heading like "Uygulama") may be one, and the
+    /// lexicon is too small to tell, so such a term only repairs spelling.
+    static func isShapedLikeAName(_ term: String) -> Bool {
+        !term.contains(" ")
+            && term.dropFirst().contains(where: { $0.isUppercase || $0.isNumber || $0 == "_" })
     }
 
     static func looksLikeTerm(_ word: String, lexicon: Lexicon) -> Bool {

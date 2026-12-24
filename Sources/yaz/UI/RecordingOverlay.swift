@@ -23,6 +23,9 @@ final class RecordingOverlay {
         guard state.isVisible else { return hide() }
         ensurePanel()
         guard let panel else { return }
+        // A new recording or transcription takes the pill over.
+        model.notice = nil
+        noticeToken += 1
 
         if state == .recording { model.meter.reset() }
         if state != .recording { setDetail(nil) }
@@ -42,12 +45,51 @@ final class RecordingOverlay {
     }
 
     func hide() {
+        // A notice stays for its own time (`showNotice`).
+        guard model.notice == nil else { return }
         guard let panel, panel.isVisible else { return }
         model.state = .idle
         // Let the scale/fade play out before pulling the window, or it pops.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { [weak panel] in
+        // Unless something was shown again meanwhile: a notice or a new
+        // recording right after the hide must not lose its window.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { [weak panel, model] in
+            guard !model.isVisible else { return }
             panel?.orderOut(nil)
         }
+    }
+
+    /// Say what term repair changed, for a moment after the paste. Shown in
+    /// place of the idle state; a new recording replaces it at once.
+    func showNotice(_ text: String, seconds: Double = RecordingOverlay.noticeSeconds) {
+        ensurePanel()
+        guard let panel else { return }
+        model.detail = nil
+        model.notice = text
+        setWidth(Self.wideWidth)
+        if !panel.isVisible {
+            position(panel)
+            panel.orderFrontRegardless()
+        }
+        model.state = .idle
+        noticeToken += 1
+        let token = noticeToken
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self] in
+            guard let self, self.noticeToken == token else { return }
+            self.model.notice = nil
+            self.hide()
+            self.setWidth(Self.compactWidth)
+        }
+    }
+
+    static let noticeSeconds: Double = 3
+    private var noticeToken = 0
+
+    private func setWidth(_ width: CGFloat) {
+        guard let panel, panel.frame.width != width else { return }
+        var frame = panel.frame
+        frame.origin.x = frame.midX - width / 2
+        frame.size.width = width
+        panel.setFrame(frame, display: true)
     }
 
     /// A second line beside the label: "hands-free" while locked, or the live
@@ -56,13 +98,8 @@ final class RecordingOverlay {
         let text = text.flatMap { $0.isEmpty ? nil : $0 }
         guard model.detail != text else { return }
         model.detail = text
-        guard let panel else { return }
-        let width: CGFloat = text == nil ? Self.compactWidth : Self.wideWidth
-        guard panel.frame.width != width else { return }
-        var frame = panel.frame
-        frame.origin.x = frame.midX - width / 2
-        frame.size.width = width
-        panel.setFrame(frame, display: true)
+        guard model.notice == nil else { return }
+        setWidth(text == nil ? Self.compactWidth : Self.wideWidth)
     }
 
     private static let compactWidth: CGFloat = 148
@@ -118,6 +155,10 @@ final class OverlayModel: ObservableObject {
     @Published var state: IndicatorState = .idle
     @Published var meter = LevelMeter()
     @Published var detail: String?
+    /// What term repair changed in the dictation just pasted.
+    @Published var notice: String?
+
+    var isVisible: Bool { state.isVisible || notice != nil }
 
     func push(_ level: Float) {
         guard state == .recording else { return }
@@ -130,6 +171,40 @@ private struct OverlayView: View {
 
     var body: some View {
         HStack(spacing: 8) {
+            if let notice = model.notice {
+                Image(systemName: "character.cursor.ibeam")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.85))
+                    .frame(width: 18, height: 18)
+                Text("fixed")
+                    .font(.system(size: 11, weight: .medium, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.85))
+                Text(notice)
+                    .font(.system(size: 11, weight: .regular, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.65))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: 320, alignment: .leading)
+                    .fixedSize(horizontal: true, vertical: false)
+            } else {
+                indicator
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 9)
+        .background(
+            Capsule().fill(.black.opacity(0.78))
+        )
+        .overlay(
+            Capsule().strokeBorder(.white.opacity(0.12), lineWidth: 1)
+        )
+        .scaleEffect(model.isVisible ? 1 : 0.86)
+        .opacity(model.isVisible ? 1 : 0)
+        .animation(.spring(response: 0.3, dampingFraction: 0.75), value: model.isVisible)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    @ViewBuilder private var indicator: some View {
             if model.state.showsWaveform {
                 Waveform(bars: model.meter.bars)
                     .frame(width: 76, height: 18)
@@ -153,19 +228,6 @@ private struct OverlayView: View {
                     .truncationMode(.head)
                     .frame(maxWidth: 260, alignment: .leading)
             }
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 9)
-        .background(
-            Capsule().fill(.black.opacity(0.78))
-        )
-        .overlay(
-            Capsule().strokeBorder(.white.opacity(0.12), lineWidth: 1)
-        )
-        .scaleEffect(model.state.isVisible ? 1 : 0.86)
-        .opacity(model.state.isVisible ? 1 : 0)
-        .animation(.spring(response: 0.3, dampingFraction: 0.75), value: model.state)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 

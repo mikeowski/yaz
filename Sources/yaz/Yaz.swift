@@ -654,8 +654,12 @@ struct Preview: ParsableCommand {
                 MainActor.assumeIsolated {
                     overlay.hide()
                     menuBar?.update(.idle)
+                    // What a dictation with a repaired term ends on.
+                    log("  fixed (term repair notice)")
+                    overlay.showNotice("pul rikuest → pull request", seconds: dwell)
                 }
             }
+            elapsed += dwell
             Timer.scheduledTimer(withTimeInterval: elapsed + 0.8, repeats: false) { _ in
                 log("preview finished")
                 NSApp.terminate(nil)
